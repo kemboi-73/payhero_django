@@ -1,0 +1,83 @@
+{% extends "payments/base.html" %}
+{% block title %}Payment Status{% endblock %}
+{% block content %}
+    <h1 class="center">Payment Status</h1>
+    <p class="subtitle center">Check your phone and enter your M-Pesa PIN to approve the request.</p>
+
+    <div class="center">
+        <span id="status-badge" class="badge badge-pending">Pending</span>
+    </div>
+    <div id="spinner" class="spinner"></div>
+
+    <div class="field">
+        <div class="label">Amount</div>
+        <div class="value">KES {{ transaction.amount }}</div>
+    </div>
+    <div class="field">
+        <div class="label">Reference</div>
+        <div class="value">{{ transaction.reference }}</div>
+    </div>
+    <div class="field">
+        <div class="label">Message</div>
+        <div class="value" id="status-message">Waiting for confirmation…</div>
+    </div>
+
+    <p class="center" style="margin-top: 24px;">
+        <a class="link" href="{% url 'payments:pay' %}">&larr; Make another payment</a>
+    </p>
+
+    <script>
+        const STATUS_URL = "{% url 'payments:status_api' reference=transaction.reference %}";
+        const badge = document.getElementById('status-badge');
+        const spinner = document.getElementById('spinner');
+        const message = document.getElementById('status-message');
+
+        const badgeClass = {
+            PENDING: 'badge-pending',
+            SUCCESS: 'badge-success',
+            FAILED: 'badge-failed',
+            CANCELLED: 'badge-failed',
+            ERROR: 'badge-failed',
+        };
+
+        let attempts = 0;
+        const maxAttempts = 40; // ~2 minutes at 3s intervals
+
+        async function pollStatus() {
+            attempts += 1;
+            try {
+                const res = await fetch(STATUS_URL, { headers: { 'Accept': 'application/json' } });
+                const data = await res.json();
+
+                badge.textContent = data.status;
+                badge.className = 'badge ' + (badgeClass[data.status] || 'badge-pending');
+
+                if (data.status === 'SUCCESS') {
+                    message.textContent = data.mpesa_receipt_number
+                        ? `Payment confirmed. Receipt: ${data.mpesa_receipt_number}`
+                        : 'Payment confirmed.';
+                    spinner.style.display = 'none';
+                    return;
+                }
+                if (['FAILED', 'CANCELLED', 'ERROR'].includes(data.status)) {
+                    message.textContent = data.result_description || 'Payment was not completed.';
+                    spinner.style.display = 'none';
+                    return;
+                }
+
+                message.textContent = 'Waiting for confirmation…';
+                if (attempts < maxAttempts) {
+                    setTimeout(pollStatus, 3000);
+                } else {
+                    message.textContent = 'Still pending. Check back shortly or contact support.';
+                    spinner.style.display = 'none';
+                }
+            } catch (err) {
+                message.textContent = 'Could not check status. Retrying…';
+                if (attempts < maxAttempts) setTimeout(pollStatus, 4000);
+            }
+        }
+
+        pollStatus();
+    </script>
+{% endblock %}
