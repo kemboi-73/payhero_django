@@ -1,4 +1,4 @@
-# PayHero Django Payments App
+# PayHero API using Python
 
 A small Django project that lets you collect M-Pesa payments through
 [PayHero](https://payhero.co.ke)'s STK Push API. An admin configures the
